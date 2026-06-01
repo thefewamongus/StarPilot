@@ -107,7 +107,7 @@ class CarControllerParams:
 
     # Default for most HKG
     else:
-      self.STEER_MAX = 384
+      self.STEER_MAX = 441  # raised from 384 (+15%) for G90 torque ceiling test
 
 
 class HyundaiSafetyFlags(IntFlag):
