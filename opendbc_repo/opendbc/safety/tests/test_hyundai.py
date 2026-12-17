@@ -286,7 +286,7 @@ class TestHyundaiSafety(HyundaiButtonBase, common.CarSafetyTest, common.DriverTo
   # G90-only fork: the plain radar-SCC gas profile carries the G90 limits
   MAX_TORQUE_LOOKUP = [0], [409]
   MAX_RT_DELTA = 112
-  DRIVER_TORQUE_ALLOWANCE = 90
+  DRIVER_TORQUE_ALLOWANCE = 110
   DRIVER_TORQUE_FACTOR = 2
 
   # Safety around steering req bit

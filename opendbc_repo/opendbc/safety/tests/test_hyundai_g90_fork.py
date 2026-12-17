@@ -61,7 +61,7 @@ class TestG90Fork(unittest.TestCase):
   def test_always_on_lateral_uses_the_same_limits(self):
     for param in (LONG | AOL, LONG | AOL | LDA):
       for sign in (-1, 1):
-        for drag, expected in ((0, 409), (80, 409), (150, 289), (400, 0)):
+        for drag, expected in ((0, 409), (110, 409), (150, 329), (400, 0)):
           with self.subTest(param=hex(param), sign=sign, drag=drag):
             case = classic_long.TestHyundaiClassicLongAol(methodName="runTest")
             case.setUp()
@@ -76,7 +76,7 @@ class TestG90Fork(unittest.TestCase):
 
   def test_hands_off_drag_keeps_torque_but_a_driver_still_wins(self):
     for sign in (-1, 1):
-      for drag, expected in ((0, 409), (80, 409), (90, 409), (100, 389), (150, 289), (294, 1), (295, 0), (400, 0)):
+      for drag, expected in ((0, 409), (80, 409), (110, 409), (120, 389), (150, 329), (314, 1), (315, 0), (400, 0)):
         with self.subTest(sign=sign, drag=drag):
           self._mode(LONG)
           self.assertEqual(self._peak(sign, -sign * drag), expected)
@@ -96,7 +96,7 @@ class TestG90Fork(unittest.TestCase):
     for car in CAR:
       if car != CAR.GENESIS_G90:
         cp = structs.CarParams(carFingerprint=car, flags=int(car.config.flags))
-        self.assertNotEqual(CarControllerParams(cp).STEER_DRIVER_ALLOWANCE, 90, car)
+        self.assertNotEqual(CarControllerParams(cp).STEER_DRIVER_ALLOWANCE, 110, car)
 
   def test_controller_output_is_never_blocked(self):
     rng = random.Random(90)
@@ -106,7 +106,7 @@ class TestG90Fork(unittest.TestCase):
       if frame % 60 == 0:
         wanted = rng.choice((-1, -1, 1, 1, 0)) * rng.choice((409, 409, 200, rng.randint(0, 409)))
       if frame % 25 == 0:
-        driver = rng.choice((-1, 1)) * rng.choice((0, 80, 100, 200, rng.randint(0, 500)))
+        driver = rng.choice((-1, 1)) * rng.choice((0, 80, 110, 120, 200, rng.randint(0, 500)))
         self._driver(driver)
       self.safety.set_timer((frame + 1) * 10000)
       last = apply_driver_steer_torque_limits(wanted, last, driver, self.params)

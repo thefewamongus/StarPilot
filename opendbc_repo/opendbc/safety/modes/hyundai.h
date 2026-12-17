@@ -459,11 +459,11 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
   static uint32_t hyundai_blended_mirror_ts = 0U;
   hyundai_blended_cancel_check();
   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS = HYUNDAI_LIMITS(384, 3, 7);
-  // G90-ONLY FORK: this EPS reads about 75-100 counts of hands-off drag against a full
+  // G90-ONLY FORK: this EPS reads about 75-110 counts of hands-off drag against a full
   // request, which the stock allowance of 50 mistakes for a driver override. It faults
   // just above 410, so 409 is the absolute maximum. There is no spare safety param bit,
   // so this covers every platform that reports the G90's plain radar-SCC gas profile.
-  const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_G90 = HYUNDAI_LIMITS_DRIVER(409, 3, 7, 90);
+  const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_G90 = HYUNDAI_LIMITS_DRIVER(409, 3, 7, 110);
   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_BLENDED = HYUNDAI_LIMITS(404, 2, 3);
   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_ALT = HYUNDAI_LIMITS(270, 2, 3);
   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_ALT_2 = HYUNDAI_LIMITS(170, 2, 3);
