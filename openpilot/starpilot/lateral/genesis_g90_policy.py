@@ -10,6 +10,8 @@ returns to the vehicle or learned value by 45 mph.
 Steering limits, rate limits and the safety firmware are unchanged.
 """
 
+from math import copysign
+
 from numpy import interp
 
 from opendbc.car.hyundai.values import CAR
@@ -24,6 +26,12 @@ RESPONSE_SPEEDS = [mph * CV.MPH_TO_MS for mph in (10., 15., 20., 25.)]
 RESPONSE_FACTORS = [1.5, 1.7, 2.0, 2.2]
 BLEND_SPEEDS = [25. * CV.MPH_TO_MS, 45. * CV.MPH_TO_MS]
 
+# Torque takes over a second to build to its limit, so start while a real turn is
+# still tightening. Nothing is added near center, on exit or once the car follows.
+TURN_IN_GAIN = 0.6
+TURN_IN_DEMAND = [0.4, 0.9]  # m/s^2
+TURN_IN_SHORTFALL = [0.0, 0.3]
+
 
 def supported_cp(cp) -> bool:
   return bool(cp.brand == 'hyundai' and cp.carFingerprint == CAR.GENESIS_G90 and generic_torque_supported(cp))
@@ -35,8 +43,19 @@ def response_factor(factor: float, speed: float) -> float:
   return float(interp(speed, BLEND_SPEEDS, [low_speed, factor]))
 
 
+def turn_in(setpoint: float, jerk: float, measurement: float, speed: float) -> float:
+  direction = copysign(1., setpoint)
+  rising = max(jerk * direction, 0.)
+  weight = (interp(abs(setpoint), TURN_IN_DEMAND, (0., 1.)) * interp((setpoint - measurement) * direction, TURN_IN_SHORTFALL, (0., 1.)) *
+            interp(speed, BLEND_SPEEDS, (1., 0.)))
+  return float(direction * TURN_IN_GAIN * rising * weight)
+
+
 class GenesisG90TorquePolicy(GenericTorquePolicy):
   supported_cp = staticmethod(supported_cp)
+
+  def feedforward_context(self, value, setpoint, jerk, measurement, speed):
+    return super().feedforward_context(value, setpoint, jerk, measurement, speed) + turn_in(setpoint, jerk, measurement, speed)
 
   def update(self, active, cs, vm, params, safety_limited, curvature, curvature_limited, delay):
     parent = self.parent

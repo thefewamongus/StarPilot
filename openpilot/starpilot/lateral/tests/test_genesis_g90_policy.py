@@ -12,7 +12,7 @@ from openpilot.common.constants import CV
 from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
 from openpilot.starpilot.flm.native_baseline import effective_native_valid
 from openpilot.starpilot.lateral.generic_torque_policy import GenericTorquePolicy
-from openpilot.starpilot.lateral.genesis_g90_policy import GenesisG90TorquePolicy, response_factor
+from openpilot.starpilot.lateral.genesis_g90_policy import GenesisG90TorquePolicy, response_factor, turn_in
 from openpilot.starpilot.lateral.torque_extension import TorqueExtension, selected_policy
 
 
@@ -56,6 +56,15 @@ def test_low_speed_turn_gets_more_torque_in_both_directions():
       new, old = run(*controller(), mph, request)[-1], run(*controller(generic=True), mph, request)[-1]
       assert new * old > 0
       assert abs(old) < abs(new) <= 1.0
+
+
+def test_turn_in_only_helps_a_tightening_turn_the_car_is_short_of():
+  for side in (-1, 1):
+    assert turn_in(1.5 * side, 1.0 * side, 0.5 * side, 8.0) * side == pytest.approx(0.6)
+    assert turn_in(0.3 * side, 1.0 * side, 0.0, 8.0) == 0.0  # near center
+    assert turn_in(1.5 * side, -1.0 * side, 0.5 * side, 8.0) == 0.0  # unwinding
+    assert turn_in(1.5 * side, 1.0 * side, 1.6 * side, 8.0) == 0.0  # already there
+    assert turn_in(1.5 * side, 1.0 * side, 0.5 * side, 45 * CV.MPH_TO_MS) == 0.0
 
 
 def test_highway_output_matches_the_shared_policy():
