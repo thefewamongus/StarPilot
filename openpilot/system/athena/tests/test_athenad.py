@@ -24,7 +24,6 @@ from openpilot.system.athena import athenad
 from openpilot.system.athena.athenad import MAX_RETRY_COUNT, UPLOAD_SESS, dispatcher
 from openpilot.system.athena.tests.helpers import HTTPRequestHandler, MockWebsocket, MockApi, EchoSocket
 from openpilot.selfdrive.test.helpers import http_server_context
-from openpilot.system.manager.process_config import managed_processes
 from openpilot.common.hardware.hw import Paths
 
 
@@ -63,8 +62,6 @@ def host():
 class TestAthenadMethods(OpenpilotTestCase):
   def setup_method(self):
     self.enterContext(mock.patch.object(athenad, "Api", MockApi))
-    # This fork ships with uploads off; keep the upstream upload behaviour covered for when they are on.
-    self.enterContext(mock.patch.object(athenad, "UPLOADS_DISABLED", False))
     self.default_params = {
       "DongleId": "0000000000000000",
       "GithubSshKeys": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC307aE+nuHzTAgaJhzSf5v7ZZQW9gaperjhCmyPyl4PzY7T1mDGenTlVTN7yoVFZ9UfO9oMQqo0n1OwDIiqbIFxqnhrHU0cYfj88rI85m5BEKlNu5RdaVTj1tcbaPpQc5kZEolaI1nDDjzV0lwS7jo5VYDHseiJHlik3HH1SgtdtsuamGR2T80q1SyW+5rHoMOJG73IH2553NnWuikKiuikGHUYBd00K1ilVAK2xSiMWJp55tQfZ0ecr9QjEsJ+J/efL4HqGNXhffxvypCXvbUYAFSddOwXUPo5BTKevpxMtH+2YrkpSjocWA04VnTYFiPG6U4ItKmbLOTFZtPzoez private", # noqa: E501
@@ -109,25 +106,6 @@ class TestAthenadMethods(OpenpilotTestCase):
 
 
   # *** test cases ***
-
-  def test_uploads_are_disabled_in_this_fork(self):
-    fn = self._create_file("rlog.zst")
-    name, url = "2026-10-04--00-00-00--0/rlog.zst", "https://upload.example/rlog.zst?signature=signed"
-    item = athenad.UploadItem(path=fn, url=url, headers={}, created_at=int(time.time()*1000), id='')  # noqa: TID251
-    self.params.put("AthenadUploadQueue", [asdict(item)], block=True)
-    with mock.patch.object(athenad, "UPLOADS_DISABLED", True), mock.patch.object(UPLOAD_SESS, "put") as put:
-      athenad.UploadQueueCache.initialize(athenad.upload_queue)
-      assert athenad.upload_queue.qsize() == 0
-      assert dispatcher["uploadFileToUrl"](name, url, {}) == {"enqueued": 0, "items": [], "failed": [name]}
-      assert athenad.upload_queue.qsize() == 0
-      with self.assertRaises(PermissionError):
-        athenad._do_upload(item)
-      put.assert_not_called()
-
-  def test_uploads_off_is_the_shipped_default(self):
-    source = open(athenad.__file__).read()
-    assert "\nUPLOADS_DISABLED = True\n" in source
-    assert not managed_processes["uploader"].enabled
 
   def test_nav_destination(self):
     set_destination = dispatcher["setNavDestination"]

@@ -156,9 +156,6 @@ class UploadItem:
 
 recv_queue: Queue[str] = queue.Queue()
 send_queue: Queue[tuple[int, int, str]] = queue.PriorityQueue()
-# Personal fork: refuse every remotely requested file upload and never forward device logs.
-UPLOADS_DISABLED = True
-
 upload_queue: Queue[UploadItem] = queue.PriorityQueue()
 log_recv_queue: Queue[str] = queue.Queue()
 cancelled_uploads: set[str] = set()
@@ -186,8 +183,6 @@ class UploadQueueCache:
 
   @staticmethod
   def initialize(upload_queue: Queue[UploadItem]) -> None:
-    if UPLOADS_DISABLED:
-      return
     try:
       upload_queue_json = Params().get("AthenadUploadQueue")
       if upload_queue_json is not None:
@@ -252,9 +247,8 @@ def run_session(ws_uri: str, dongle_id: str, retries: int) -> None:
     threading.Thread(target=upload_handler, args=(end_event,), name='upload_handler2'),
     threading.Thread(target=upload_handler, args=(end_event,), name='upload_handler3'),
     threading.Thread(target=upload_handler, args=(end_event,), name='upload_handler4'),
-  ] + ([] if UPLOADS_DISABLED else [
     threading.Thread(target=log_handler, args=(end_event,), name='log_handler'),
-  ]) + [
+  ] + [
     threading.Thread(target=jsonrpc_handler, args=(end_event,), name=f'worker_{x}')
     for x in range(HANDLER_THREADS)
   ]
@@ -385,8 +379,6 @@ def upload_handler(end_event: threading.Event) -> None:
 
 
 def _do_upload(upload_item: UploadItem, callback: Callable | None = None) -> requests.Response:
-  if UPLOADS_DISABLED:
-    raise PermissionError('Uploads are disabled in this build')
   path = upload_item.path
   if not owns_recording(path, Paths.log_root()):
     raise ValueError('Recording belongs to another cloud provider')
@@ -727,10 +719,6 @@ def uploadFilesToUrls(files_data: list[UploadFileDict]) -> UploadFilesToUrlRespo
   items: list[UploadItemDict] = []
   failed: list[str] = []
   for file in files:
-    if UPLOADS_DISABLED:
-      failed.append(file.fn)
-      continue
-
     if len(file.fn) == 0 or file.fn[0] == '/' or '..' in file.fn or len(file.url) == 0:
       failed.append(file.fn)
       continue
