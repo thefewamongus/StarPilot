@@ -75,9 +75,23 @@ def test_red_light_waits_then_turns(case):
   owner, sm = case
   sm['carState'].standstill, sm['carState'].vEgo = True, -0.001
   assert select(owner, sm, model_stop=True) == log.Desire.none
+  # Logged: one more stop sample at launch withheld the hint for the whole turn.
   sm['carState'].standstill, sm['carState'].vEgo = False, 1.
-  assert select(owner, sm, model_stop=True) == log.Desire.none
-  assert select(owner, sm) == log.Desire.turnLeft
+  for model_stop in (True, False, True, False):
+    assert select(owner, sm, model_stop=model_stop) == log.Desire.turnLeft
+
+
+def test_hint_is_renewed_before_the_model_forgets_it(case):
+  owner, sm = case
+  sent = []
+  for frame in range(400):  # 20 s at 20 Hz
+    now = NOW + frame * 50_000_000
+    sm.logMonoTime = dict.fromkeys(sm, now)
+    sm['longitudinalPlan'].modelMonoTime = now
+    sent.append(owner.select(sm, now, log.Desire.none, supported=True, model_stop=False) == log.Desire.turnLeft)
+  gaps = [i for i, on in enumerate(sent) if not on]
+  assert len(gaps) == 3 and all(b - a == 101 for a, b in zip(gaps, gaps[1:], strict=False))
+  assert all(sent[i + 1] for i in gaps)
 
 
 def test_existing_guards_still_apply(case):

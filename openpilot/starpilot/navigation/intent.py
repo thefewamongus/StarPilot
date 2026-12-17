@@ -12,6 +12,7 @@ from openpilot.starpilot.lateral.signal_turn import SignalTurnEvidence
 SERVICE = 'starpilotNavigation'
 CONFIRM_SERVICE = 'starpilotLateralState'
 CONFIRM_AGE_NS = 150_000_000
+CONFIRM_REPEAT_NS = 5_000_000_000  # The model acts on the start of a hint and forgets it after about 6 s.
 MAX_AGE_NS = 2_500_000_000
 NAVIGATION_BRAKE_MAGNITUDE = 1.0
 TARGET_MPH = {'uturn': 5., 'sharpLeft': 10., 'sharpRight': 10., 'left': 14., 'right': 14.}
@@ -133,6 +134,8 @@ class TurnIntent:
     self.automatic_turn_enabled = False
     self.signal_stop_hold = False
     self.signal_stop_completed = False
+    self.confirmed = False
+    self.confirmed_since = 0
     self.key = None
     self.stop_hold = False
 
@@ -144,7 +147,7 @@ class TurnIntent:
                                        maneuver_active=current_desire != log.Desire.none) if self.guidance is not None else False
     except (AttributeError, KeyError, TypeError):
       preferred = False
-    confirmed = driver_confirmed_turn(sm, now_ns)
+    confirmed = self.confirmed = driver_confirmed_turn(sm, now_ns)
     self.automatic_turn_enabled = bool((preferred or confirmed) and supported and self.steering_capable)
     if not self.automatic_turn_enabled:
       self.key = None
@@ -209,8 +212,18 @@ class TurnIntent:
       elif self.signal_stop_completed:
         # A completed stop may release after its final planner sample clears.
         self.signal_stop_hold = self.signal_stop_completed = False
+      if self.confirmed:
+        # The driver owns this turn. One late stop sample at launch used to withhold the hint for all of it.
+        self.signal_stop_hold = False
       if self.signal_stop_hold or cs.standstill or cs.vEgo <= 0.1 or cs.leftBlinker == cs.rightBlinker:
+        self.confirmed_since = 0
         return current_desire
+      if self.confirmed:
+        if self.confirmed_since == 0:
+          self.confirmed_since = now_ns
+        elif now_ns - self.confirmed_since >= CONFIRM_REPEAT_NS:
+          self.confirmed_since = 0  # One sample without the hint makes the next one a new start.
+          return current_desire
       if cs.leftBlinker and not cs.leftBlindspot:
         return log.Desire.turnLeft
       if cs.rightBlinker and not cs.rightBlindspot:

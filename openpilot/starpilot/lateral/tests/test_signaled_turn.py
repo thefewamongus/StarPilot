@@ -8,7 +8,8 @@ from opendbc.car.hyundai.interface import CarInterface
 from opendbc.car.hyundai.values import CAR
 
 from openpilot.common.constants import CV
-from openpilot.starpilot.lateral.signaled_turn import BUTTON, MAX_REQUEST, RISE_RATE, SignaledTurn, supported
+from openpilot.starpilot.lateral.signaled_turn import (BUTTON, CRAWL_MAX, FOLLOW_LEAD, FOLLOW_MAX, MAX_REQUEST, PATH_SCALE, RISE_RATE, TRIM,
+                                                       SignaledTurn, supported)
 
 LEFT, RIGHT = -1, 1
 
@@ -28,14 +29,14 @@ class Drive:
                    'steeringPressed': False, 'steeringTorque': 0., 'standstill': False, 'leftBlindspot': False, 'rightBlindspot': False}
     self.model, self.frame = path(curve * direction), 0
 
-  def step(self, frames=1, press=False, desired=0., curvature=0., valid=True, lateral_active=True, stopping=False, repeat=False, **changes):
+  def step(self, frames=1, press=False, desired=0., curvature=0., valid=True, lateral_active=True, repeat=False, **changes):
     self.cs.update(changes)
     out = desired
     for i in range(frames):
       self.frame += not repeat
       events = [SimpleNamespace(type=BUTTON, pressed=True)] if press and i == 0 else []
       out = self.turn.update(SimpleNamespace(**self.cs, buttonEvents=events), self.model, desired, curvature=curvature,
-                             valid=valid, lateral_active=lateral_active, stopping=stopping, event_ns=self.frame)
+                             valid=valid, lateral_active=lateral_active, event_ns=self.frame)
     return out
 
 
@@ -50,8 +51,8 @@ def test_signal_alone_does_nothing_and_a_press_follows_the_path(direction):
   assert drive.step(300, desired=0.01 * direction) == 0.01 * direction
   assert drive.turn.state == 0
   drive.step(press=True)
-  assert drive.turn.state in (direction, 2 * direction)
-  assert drive.step(150) * direction == pytest.approx(0.08, rel=0.1)
+  assert drive.turn.state * direction > 0
+  assert drive.step(150) * direction == pytest.approx(0.08 * PATH_SCALE[direction], rel=0.1)
   assert drive.turn.state == 2 * direction
 
 
@@ -69,7 +70,7 @@ def test_never_invents_a_turn_on_a_straight_or_opposite_path():
     assert all(drive.step(desired=0.002) == 0.002 for _ in range(200))
 
 
-def test_request_is_capped_ramped_and_never_below_the_model():
+def test_request_is_capped_ramped_and_never_below_the_model_to_the_right():
   drive = Drive(curve=0.2)
   previous = drive.step(press=True)
   for _ in range(200):
@@ -91,15 +92,58 @@ def test_every_cancel_is_immediate_and_stays_cancelled(cancel):
   assert drive.step(100, **before) == 0. and drive.turn.state == 0
 
 
-def test_brake_waits_on_the_approach_and_cancels_in_the_turn():
+def test_brake_neither_pauses_nor_cancels():
+  # Logged: every right turn was driven on the brake, so the request never came.
   drive = Drive()
-  drive.step(press=True)
-  drive.step(50)
-  assert drive.step(200, brakePressed=True) == 0. and drive.turn.state == RIGHT
-  assert drive.step(100, brakePressed=False) > 0.05
+  drive.step(press=True, brakePressed=True)
+  assert drive.step(100) > 0.05
   drive.step(100, curvature=0.08)
-  assert drive.step(brakePressed=True) == 0. and drive.turn.state == 0
-  assert drive.step(100, brakePressed=False) == 0.
+  assert drive.step(curvature=0.08) > 0.05 and drive.turn.state == 2 * RIGHT
+
+
+@pytest.mark.parametrize('direction', (LEFT, RIGHT))
+def test_crawl_turns_the_wheel_early_by_a_limited_amount(direction):
+  drive = Drive(direction, mph=2., curve=0.15)
+  drive.step(press=True, brakePressed=True)
+  early = drive.step(200) * direction
+  assert 0.01 < early <= CRAWL_MAX[direction]
+  assert drive.step(200, vEgo=0.25) == 0.  # Steering is about to let go at a stop.
+
+
+def test_crawl_does_not_unwind_a_wheel_the_driver_already_turned():
+  drive = Drive(mph=2.)
+  drive.step(press=True)
+  assert drive.step(curvature=0.06) == pytest.approx(0.06)
+  # A straight path still lets it unwind.
+  drive = Drive(mph=2., curve=0.)
+  drive.step(press=True)
+  assert drive.step(50, curvature=0.06) == 0.
+
+
+def test_a_plan_that_stops_short_adds_nothing():
+  drive = Drive(mph=4.)
+  drive.model = path(0.15, length=5)
+  drive.step(press=True)
+  assert drive.step(100) == 0.
+
+
+def test_a_faster_left_trims_a_model_request_tighter_than_the_path():
+  drive = Drive(LEFT, mph=15., curve=0.04)
+  drive.step(press=True)
+  assert drive.step(300, desired=-0.045) == pytest.approx(-0.045 * TRIM)
+  assert drive.step(300, desired=-0.033) == pytest.approx(-0.04 * PATH_SCALE[LEFT], rel=0.1)
+  assert drive.step(300, desired=-0.045, vEgo=3.) == -0.045  # Slow turns keep the model's request.
+  drive.model = path(0.)
+  assert drive.step(300, desired=-0.045, vEgo=6.) == -0.045
+
+
+def test_the_trim_is_gradual():
+  drive = Drive(LEFT, mph=15., curve=0.04)
+  previous = drive.step(press=True, desired=-0.045)
+  for _ in range(100):
+    value = drive.step(desired=-0.045)
+    assert abs(value - previous) < 0.0005
+    previous = value
 
 
 def test_helping_by_hand_does_not_cancel():
@@ -116,7 +160,7 @@ def test_armed_at_a_stop_waits_for_the_brake_and_speed():
   assert drive.step(100, standstill=False, vEgo=4.) > 0.05
 
 
-@pytest.mark.parametrize('pause', ({'rightBlindspot': True}, {'stopping': True}, {'desired': -0.02}))
+@pytest.mark.parametrize('pause', ({'rightBlindspot': True}, {'desired': -0.02}))
 def test_pause_removes_the_request(pause):
   drive = Drive()
   drive.step(press=True)
@@ -124,15 +168,79 @@ def test_pause_removes_the_request(pause):
   assert drive.step(**pause) == pause.get('desired', 0.)
 
 
-def test_finishes_after_the_turn_or_when_no_turn_starts():
+def test_finishes_after_the_turn():
   drive = Drive()
   drive.step(press=True)
   drive.step(450, curvature=0.08)
   assert drive.turn.state == 0
+
+
+def test_stays_armed_as_long_as_the_signal_is_on():
   drive = Drive(curve=0.)
   drive.step(press=True)
-  drive.step(1600)
+  drive.step(20000, vEgo=3.)
+  assert drive.turn.state == RIGHT
+  drive.step(rightBlinker=False)
   assert drive.turn.state == 0
+
+
+def late_path(straight, curvature, length=30):
+  turn = path(curvature, length).position
+  return SimpleNamespace(position=SimpleNamespace(x=[float(i) for i in range(straight)] + [x + straight for x in turn.x],
+                                                  y=[0.] * straight + list(turn.y)))
+
+
+@pytest.mark.parametrize('direction', (LEFT, RIGHT))
+def test_presteer_is_smaller_the_farther_the_turn_and_only_below_5_mph(direction):
+  asked = []
+  for straight in (4, 8, 20):
+    drive = Drive(direction, mph=4.)
+    drive.model = late_path(straight, 0.15 * direction)
+    drive.step(press=True)
+    asked.append(drive.step(200) * direction)
+  assert asked[0] > asked[1] > asked[2] >= 0. and asked[1] > 0.
+  assert asked[1] < 0.01
+  drive = Drive(direction, mph=8.)
+  drive.model = late_path(14, 0.15 * direction)
+  drive.step(press=True)
+  assert drive.step(200) == 0.
+
+
+@pytest.mark.parametrize('direction', (LEFT, RIGHT))
+def test_hands_are_helped_then_the_wheel_is_held(direction):
+  drive = Drive(direction, mph=3., curve=0.)  # The model does not see the turn.
+  drive.step(press=True)
+  hands = {'steeringPressed': True, 'steeringTorque': -200. * direction}
+  assert drive.step(10, curvature=0.1 * direction, **hands) * direction == pytest.approx(0.1 + FOLLOW_LEAD)
+  assert drive.step(10, curvature=0.165 * direction) * direction <= FOLLOW_MAX
+  released = {'steeringPressed': False, 'steeringTorque': 0.}
+  assert drive.step(50, curvature=0.1 * direction, **released) * direction > 0.1
+  for _ in range(600):
+    drive.step(curvature=0.02 * direction)
+  assert drive.step(curvature=0.) == 0.  # Not held forever.
+
+
+def test_a_wheel_turned_at_a_stop_is_still_held_at_launch():
+  drive = Drive(mph=0., curve=0.)
+  drive.step(press=True, standstill=True, brakePressed=True, lateral_active=False, curvature=0.08)
+  drive.step(500, lateral_active=False, curvature=0.08)
+  assert drive.step(100, standstill=False, vEgo=1.5, curvature=0.07) == pytest.approx(0.08)
+
+
+def test_a_held_wheel_unwinds_when_the_path_leaves_the_turn():
+  drive = Drive(mph=5.)
+  drive.step(press=True)
+  drive.step(260, curvature=0.1, steeringPressed=True, steeringTorque=-200.)
+  assert drive.turn.state != 0
+  drive.model = path(0.)
+  assert drive.step(60, curvature=0.1, steeringPressed=False, steeringTorque=0.) == 0.
+
+
+def test_steering_against_the_turn_still_cancels_a_held_wheel():
+  drive = Drive(mph=3.)
+  drive.step(press=True)
+  drive.step(10, curvature=0.1, steeringPressed=True, steeringTorque=-200.)
+  assert drive.step(curvature=0.1, steeringTorque=200.) == 0. and drive.turn.state == 0
 
 
 def test_one_press_read_twice_counts_once():
@@ -161,7 +269,7 @@ def test_speed_noise_at_a_red_light_does_not_cancel():
   # Logged on the car: the speed estimate settles near -0.001 m/s while stopped.
   drive = Drive(LEFT)
   drive.step(press=True, vEgo=0., standstill=True, brakePressed=True, lateral_active=False)
-  drive.step(6000, vEgo=-0.0013, lateral_active=False, stopping=True)
+  drive.step(6000, vEgo=-0.0013, lateral_active=False)
   assert drive.turn.state == LEFT
   assert drive.step(200, vEgo=4., standstill=False, brakePressed=False) < -0.05
 

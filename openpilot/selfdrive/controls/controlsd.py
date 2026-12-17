@@ -729,7 +729,7 @@ class Controls:
       new_desired_curvature = signaled_turn.update(
         CS, model_v2, new_desired_curvature, curvature=self.curvature,
         valid=bool(turn_valid and not self.sm.valid['lateralManeuverPlan'] and self.sm.all_checks(['modelV2'])),
-        lateral_active=bool(CC.latActive), stopping=bool(model_v2.action.shouldStop), event_ns=int(self.sm.logMonoTime['carState']))
+        lateral_active=bool(CC.latActive), event_ns=int(self.sm.logMonoTime['carState']))
     kona_tau = getattr(self, "kona_smoothing", 0.)
     from openpilot.starpilot.car.subaru.smoothing import seconds as subaru_smooth_seconds, control_maximum
 
