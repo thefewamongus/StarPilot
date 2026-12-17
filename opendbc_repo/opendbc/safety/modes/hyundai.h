@@ -7,12 +7,12 @@
 #include "opendbc/safety/modes/hyundai_classic_non_scc_aol.h"
 #include "opendbc/safety/modes/hyundai_blended_stock_aol.h"
 
-#define HYUNDAI_LIMITS(steer, rate_up, rate_down) { \
+#define HYUNDAI_LIMITS_DRIVER(steer, rate_up, rate_down, driver_allowance) { \
   .max_torque = (steer), \
   .max_rate_up = (rate_up), \
   .max_rate_down = (rate_down), \
   .max_rt_delta = 112, \
-  .driver_torque_allowance = 50, \
+  .driver_torque_allowance = (driver_allowance), \
   .driver_torque_multiplier = 2, \
   .type = TorqueDriverLimited, \
    /* the EPS faults when the steering angle is above a certain threshold for too long. to prevent this, */ \
@@ -22,6 +22,8 @@
   .min_valid_request_rt_interval = 810000,  /* 810ms; a ~10% buffer on cutting every 90 frames */ \
   .has_steer_req_tolerance = true, \
 }
+
+#define HYUNDAI_LIMITS(steer, rate_up, rate_down) HYUNDAI_LIMITS_DRIVER(steer, rate_up, rate_down, 50)
 
 extern const LongitudinalLimits HYUNDAI_LONG_LIMITS;
 const LongitudinalLimits HYUNDAI_LONG_LIMITS = {
@@ -457,6 +459,11 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
   static uint32_t hyundai_blended_mirror_ts = 0U;
   hyundai_blended_cancel_check();
   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS = HYUNDAI_LIMITS(384, 3, 7);
+  // G90-ONLY FORK: this EPS reads about 75-100 counts of hands-off drag against a full
+  // request, which the stock allowance of 50 mistakes for a driver override. It faults
+  // just above 410, so 409 is the absolute maximum. There is no spare safety param bit,
+  // so this covers every platform that reports the G90's plain radar-SCC gas profile.
+  const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_G90 = HYUNDAI_LIMITS_DRIVER(409, 3, 7, 90);
   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_BLENDED = HYUNDAI_LIMITS(404, 2, 3);
   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_ALT = HYUNDAI_LIMITS(270, 2, 3);
   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_ALT_2 = HYUNDAI_LIMITS(170, 2, 3);
@@ -599,9 +606,13 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
     int desired_torque = ((GET_BYTES_LE(msg, 0, 4) >> 16) & 0x7ffU) - 1024U;
     bool steer_req = GET_BIT(msg, 27U);
 
+    const bool hyundai_g90_profile = !hyundai_legacy && !hyundai_ev_gas_signal && !hyundai_hybrid_gas_signal &&
+                                     !hyundai_fcev_gas_signal && !hyundai_camera_scc && !hyundai_non_scc &&
+                                     !hyundai_can_refresh_msgs && !hyundai_blended_alpha;
     const TorqueSteeringLimits limits = hyundai_blended_stock ? HYUNDAI_STEERING_LIMITS_BLENDED :
                                         hyundai_alt_limits_2 ? HYUNDAI_STEERING_LIMITS_ALT_2 :
-                                        hyundai_alt_limits ? HYUNDAI_STEERING_LIMITS_ALT : HYUNDAI_STEERING_LIMITS;
+                                        hyundai_alt_limits ? HYUNDAI_STEERING_LIMITS_ALT :
+                                        hyundai_g90_profile ? HYUNDAI_STEERING_LIMITS_G90 : HYUNDAI_STEERING_LIMITS;
 
     if (i30_lkas) {
       tx = hyundai_i30_steer_tx(msg, desired_torque, steer_req);

@@ -69,6 +69,14 @@ class CarControllerParams:
         self.STEER_DELTA_UP = 2
         self.STEER_DELTA_DOWN = 3
 
+    # Must match HYUNDAI_STEERING_LIMITS_G90 in safety/modes/hyundai.h.
+    # Hands off, this EPS reports about 75-100 counts of drag against a full request.
+    # An allowance of 50 treats that as a driver override and cuts torque mid-turn.
+    # The EPS faults just above 410, so never raise STEER_MAX past 409.
+    elif CP.carFingerprint == CAR.GENESIS_G90:
+      self.STEER_MAX = 409
+      self.STEER_DRIVER_ALLOWANCE = 90
+
     # Default for most HKG
     else:
       self.STEER_MAX = 384

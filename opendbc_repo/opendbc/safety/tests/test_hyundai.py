@@ -283,9 +283,10 @@ class TestHyundaiSafety(HyundaiButtonBase, common.CarSafetyTest, common.DriverTo
 
   MAX_RATE_UP = 3
   MAX_RATE_DOWN = 7
-  MAX_TORQUE_LOOKUP = [0], [384]
+  # G90-only fork: the plain radar-SCC gas profile carries the G90 limits
+  MAX_TORQUE_LOOKUP = [0], [409]
   MAX_RT_DELTA = 112
-  DRIVER_TORQUE_ALLOWANCE = 50
+  DRIVER_TORQUE_ALLOWANCE = 90
   DRIVER_TORQUE_FACTOR = 2
 
   # Safety around steering req bit
@@ -342,6 +343,7 @@ class TestHyundaiSafetyAltLimits(TestHyundaiSafety):
   MAX_RATE_UP = 2
   MAX_RATE_DOWN = 3
   MAX_TORQUE_LOOKUP = [0], [270]
+  DRIVER_TORQUE_ALLOWANCE = 50
 
 class TestHyundaiSafetyAltLimits2(TestHyundaiSafety):
   SAFETY_PARAM = HyundaiSafetyFlags.ALT_LIMITS_2
@@ -349,14 +351,19 @@ class TestHyundaiSafetyAltLimits2(TestHyundaiSafety):
   MAX_RATE_UP = 2
   MAX_RATE_DOWN = 3
   MAX_TORQUE_LOOKUP = [0], [170]
+  DRIVER_TORQUE_ALLOWANCE = 50
 
 class TestHyundaiSafetyCameraSCC(TestHyundaiSafety):
+  MAX_TORQUE_LOOKUP = [0], [384]
+  DRIVER_TORQUE_ALLOWANCE = 50
   SAFETY_PARAM = HyundaiSafetyFlags.CAMERA_SCC
 
   BUTTONS_TX_BUS = 2  # tx on 2, rx on 0
   SCC_BUS = 2  # rx on 2
 
 class TestHyundaiSafetyFCEV(TestHyundaiSafety):
+  MAX_TORQUE_LOOKUP = [0], [384]
+  DRIVER_TORQUE_ALLOWANCE = 50
   SAFETY_PARAM = HyundaiSafetyFlags.FCEV_GAS
 
   def _user_gas_msg(self, gas):
@@ -365,10 +372,14 @@ class TestHyundaiSafetyFCEV(TestHyundaiSafety):
 
 
 class TestHyundaiLegacySafety(TestHyundaiSafety):
+  MAX_TORQUE_LOOKUP = [0], [384]
+  DRIVER_TORQUE_ALLOWANCE = 50
   SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
 
 
 class TestHyundaiLegacySafetyEV(TestHyundaiSafety):
+  MAX_TORQUE_LOOKUP = [0], [384]
+  DRIVER_TORQUE_ALLOWANCE = 50
   SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
   SAFETY_PARAM = HyundaiSafetyFlags.EV_GAS
 
@@ -378,6 +389,8 @@ class TestHyundaiLegacySafetyEV(TestHyundaiSafety):
 
 
 class TestHyundaiLegacySafetyHEV(TestHyundaiSafety):
+  MAX_TORQUE_LOOKUP = [0], [384]
+  DRIVER_TORQUE_ALLOWANCE = 50
   SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
   SAFETY_PARAM = HyundaiSafetyFlags.HYBRID_GAS
 
@@ -432,6 +445,8 @@ class TestHyundaiLongitudinalSafety(HyundaiLongitudinalBase, TestHyundaiSafety):
 
 
 class TestHyundaiLongitudinalSafetyCameraSCC(HyundaiLongitudinalBase, TestHyundaiSafety):
+  MAX_TORQUE_LOOKUP = [0], [384]
+  DRIVER_TORQUE_ALLOWANCE = 50
   SAFETY_PARAM = HyundaiSafetyFlags.LONG | HyundaiSafetyFlags.CAMERA_SCC
 
   TX_MSGS = [[0x340, 0], [0x4F1, 2], [0x485, 0], [0x420, 0], [0x421, 0], [0x50A, 0], [0x389, 0], [0x4A2, 0]]
@@ -463,6 +478,8 @@ class TestHyundaiLongitudinalSafetyCameraSCC(HyundaiLongitudinalBase, TestHyunda
 
 
 class TestHyundaiSafetyFCEVLong(TestHyundaiLongitudinalSafety, TestHyundaiSafetyFCEV):
+  MAX_TORQUE_LOOKUP = [0], [384]
+  DRIVER_TORQUE_ALLOWANCE = 50
   SAFETY_PARAM = HyundaiSafetyFlags.FCEV_GAS | HyundaiSafetyFlags.LONG
 
 
