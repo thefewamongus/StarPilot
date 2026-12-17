@@ -15,6 +15,7 @@ from opendbc.car.hyundai.values import (is_blended, is_blended_alpha, HyundaiFla
 from opendbc.car.hyundai.radar_interface import RADAR_START_ADDR, MRR35_RADAR_START_ADDR, MRR30_RADAR_START_ADDR, radar_bus, \
                                                stinger_2022_radar_available
 from opendbc.car.interfaces import CarInterfaceBase
+from opendbc.car.carlog import carlog
 from opendbc.car.disable_ecu import disable_ecu
 from opendbc.car.hyundai.carcontroller import CarController
 from opendbc.car.hyundai.carstate import CarState
@@ -530,6 +531,7 @@ class CarInterface(CarInterfaceBase):
 
   @staticmethod
   def init(CP, can_recv, can_send, communication_control=None):
+    reading_id = communication_control is None  # deinit shares this function
     # 0x80 silences response
     if communication_control is None:
       communication_control = bytes([uds.SERVICE_TYPE.COMMUNICATION_CONTROL, 0x80 | uds.CONTROL_TYPE.DISABLE_RX_DISABLE_TX, uds.MESSAGE_TYPE.NORMAL])
@@ -545,6 +547,13 @@ class CarInterface(CarInterfaceBase):
     # for blinkers
     if CP.flags & HyundaiFlags.CANFD_ENABLE_BLINKERS:
       disable_ecu(can_recv, can_send, bus=CanBus(CP).ECAN, addr=0x7B1, com_cont_req=communication_control)
+
+    if CP.carFingerprint == CAR.GENESIS_G90 and reading_id:
+      from opendbc.car.hyundai.g90_mdps_id import read_identification
+      try:
+        read_identification(can_recv, can_send)
+      except Exception:
+        carlog.exception('G90 MDPS identification failed')
 
   @staticmethod
   def deinit(CP, can_recv, can_send):
