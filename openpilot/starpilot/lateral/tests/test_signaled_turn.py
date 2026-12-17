@@ -155,3 +155,24 @@ def test_bad_inputs_fall_back_to_the_model():
 
 def test_button_is_the_one_the_g90_reports():
   assert BUTTON == structs.CarState.ButtonEvent.Type.gapAdjustCruise
+
+
+def test_speed_noise_at_a_red_light_does_not_cancel():
+  # Logged on the car: the speed estimate settles near -0.001 m/s while stopped.
+  drive = Drive(LEFT)
+  drive.step(press=True, vEgo=0., standstill=True, brakePressed=True, lateral_active=False)
+  drive.step(6000, vEgo=-0.0013, lateral_active=False, stopping=True)
+  assert drive.turn.state == LEFT
+  assert drive.step(200, vEgo=4., standstill=False, brakePressed=False) < -0.05
+
+
+def test_status_is_steady_while_the_model_and_the_request_trade_places():
+  drive = Drive()
+  drive.step(100, press=True)
+  states = []
+  for frame in range(200):
+    drive.step(desired=0.1 if frame % 4 < 2 else 0.)
+    states.append(drive.turn.state)
+  assert set(states) == {2 * RIGHT}
+  drive.step(rightBlinker=False)
+  assert drive.turn.state == 0

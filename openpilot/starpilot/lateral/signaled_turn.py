@@ -32,6 +32,8 @@ TURNING = 0.003
 DONE_HEADING = 1.4  # rad
 STARTED_HEADING = 0.2  # From here the brake cancels instead of waiting.
 START_TIMEOUT = 15.0  # s of rolling without starting the turn
+STOPPED_NOISE = -0.1  # m/s. The speed estimate settles slightly below zero at a stop.
+DISPLAY_HOLD = 0.5  # s. The request and the model's own can trade places every frame.
 
 
 def supported(cp) -> bool:
@@ -51,11 +53,12 @@ class SignaledTurn:
     self.heading = 0.0
     self.rolling_time = 0.0
     self.active = False
+    self.shown = 0.0
 
   @property
   def state(self) -> int:
     """0 off, +-1 armed, +-2 adding to the model's request."""
-    return self.direction * (2 if self.active else 1)
+    return self.direction * (2 if self.active or self.shown > 0. else 1)
 
   def _pressed(self, cs, event_ns: int) -> bool:
     if event_ns == self.last_event_ns:
@@ -67,8 +70,9 @@ class SignaledTurn:
              event_ns: int) -> float:
     pressed = self._pressed(cs, event_ns)
     self.active = False
+    self.shown = max(self.shown - DT_CTRL, 0.0)
     signal = int(cs.rightBlinker) - int(cs.leftBlinker)
-    if not (valid and signal and all(math.isfinite(value) for value in (cs.vEgo, desired, curvature)) and 0. <= cs.vEgo < MAX_SPEED):
+    if not (valid and signal and all(math.isfinite(value) for value in (cs.vEgo, desired, curvature)) and STOPPED_NOISE < cs.vEgo < MAX_SPEED):
       self.reset()
       return desired
     if pressed:
@@ -111,4 +115,6 @@ class SignaledTurn:
     if self.request <= model_request:
       return desired
     self.active = self.request > TURNING
+    if self.active:
+      self.shown = DISPLAY_HOLD
     return self.request * signal
