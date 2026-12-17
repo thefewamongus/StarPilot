@@ -41,6 +41,7 @@ from openpilot.starpilot.lateral.model_turn_assist import (
   limit_curvature_to_plan,
   update_twitch_guard,
 )
+from openpilot.starpilot.lateral.signaled_turn import SignaledTurn, supported as signaled_turn_supported
 from openpilot.starpilot.lateral.turn_unlock import TurnUnlock
 from openpilot.starpilot.lateral.turn_initiation_preferences import TurnInitiationPreference
 from openpilot.starpilot.aol.runtime import (
@@ -197,6 +198,7 @@ class Controls:
     self.desired_curvature = 0.0
     self.model_turn_assist = ModelTurnAssist()
     self.turn_unlock = TurnUnlock()
+    self.signaled_turn: SignaledTurn | None = None
     self.turn_initiation_preferences = TurnInitiationPreference(self.params)
     self.subaru_twitch_guard_armed = False
     self.aol_enabled_setting = True
@@ -309,6 +311,8 @@ class Controls:
 
     assist_enabled = self.vehicle_startup_preferences.turn_assist and model_turn_assist_supported(self.CP)
     self.turn_assist_enabled = lambda: assist_enabled
+    if self.vehicle_startup_preferences.turn_assist and signaled_turn_supported(self.CP):
+      self.signaled_turn = SignaledTurn()
 
   def _refresh_subaru_aol_setting(self, now_ns: int, *, force: bool = False) -> None:
     if not force and (now_ns - self._subaru_aol_last_read_ns) < 500_000_000:
@@ -720,6 +724,12 @@ class Controls:
           new_desired_curvature = limit_curvature_to_plan(model_v2, new_desired_curvature, CS.vEgo, min_reach=4.0)
       else:
         self.subaru_twitch_guard_armed = update_twitch_guard(False, CS.vEgo, CS.standstill)
+    signaled_turn = getattr(self, 'signaled_turn', None)
+    if signaled_turn is not None:
+      new_desired_curvature = signaled_turn.update(
+        CS, model_v2, new_desired_curvature, curvature=self.curvature,
+        valid=bool(turn_valid and not self.sm.valid['lateralManeuverPlan'] and self.sm.all_checks(['modelV2'])),
+        lateral_active=bool(CC.latActive), stopping=bool(model_v2.action.shouldStop), event_ns=int(self.sm.logMonoTime['carState']))
     kona_tau = getattr(self, "kona_smoothing", 0.)
     from openpilot.starpilot.car.subaru.smoothing import seconds as subaru_smooth_seconds, control_maximum
 
@@ -1100,6 +1110,8 @@ class Controls:
     )
     from openpilot.starpilot.lateral.applied_tuning import write_applied_tuning
     write_applied_tuning(feedback.starpilotLateralState, self.LaC, getattr(self, 'torque_host', None))
+    if getattr(self, 'signaled_turn', None) is not None:
+      feedback.starpilotLateralState.signaledTurn = self.signaled_turn.state
     automatic = getattr(self, 'global_learning', None)
     if automatic is not None:
       try:

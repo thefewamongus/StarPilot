@@ -915,6 +915,7 @@ struct StarPilotLateralState @0xc2243c65e0340384 {
   feedbackConsumption @11 :FeedbackConsumption;
   trackingApplication @12 :LiveTrackingApplication;
   torqueTuning @13 :TorqueTuning;
+  signaledTurn @14 :Int8; # Positive right: 0 off, 1 armed, 2 adding to the model's request.
 
   struct TorqueTuning {
     version @0 :UInt16;

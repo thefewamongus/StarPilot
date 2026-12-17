@@ -55,7 +55,7 @@ from openpilot.starpilot.ui.unified_speed_presentation import (displayed_adjuste
                                                               positive, retaining_limit)
 from openpilot.starpilot.ui.onroad_stopped_timer import StoppedTimer
 from openpilot.starpilot.speed_limits.vision.stop_observation import StopConfirmation
-from openpilot.starpilot.ui.onroad_lane_alerts import lateral_lane_alert, turn_notice
+from openpilot.starpilot.ui.onroad_lane_alerts import lateral_lane_alert, signaled_turn_notice, turn_notice
 from openpilot.starpilot.ui.onroad_camera import ReverseDriverCamera
 from openpilot.starpilot.ui.navigation_state import navigation_display, official_navigation_display
 from openpilot.starpilot.ui.settings_state import Destination, DestinationAvailability, SettingsState
@@ -892,6 +892,9 @@ class RuntimeSnapshotAdapter:
       alert = turn_notice(display_car, display_model, previous)
       if alert.size != AlertSize.NONE:
         self._turn_notice = drive_key, alert.alert_type
+    if started and (alert.size == AlertSize.NONE or is_personality_notice(alert) or alert.alert_type in ('turnLeft/info', 'turnRight/info')):
+      signaled = signaled_turn_notice(current_message(sm, 'starpilotLateralState', now_ns, after_frame=after))
+      alert = signaled if signaled.size != AlertSize.NONE else alert
     display_choice = conditional.choice if replay is not None and self._conditional_choice is None and conditional else self._conditional_choice
     e2e_mode = observed_experimental and display_choice in (None, ModeChoice.STOCK)
     e2e_preview_slowdown = None

@@ -33,6 +33,16 @@ def lateral_lane_alert(native: OnroadAlert, *, car: Any, control: Any, model: An
                      warning.alert_text_1, warning.alert_text_2, False, name + '/warning')
 
 
+def signaled_turn_notice(lateral) -> OnroadAlert:
+  """Show the applied state, so a missed button press is visible."""
+  state = int(getattr(lateral, 'signaledTurn', 0) or 0)
+  if state == 0:
+    return OnroadAlert()
+  side = 'Left' if state < 0 else 'Right'
+  text = f'Turning {side}' if abs(state) == 2 else f'{side} Turn Ready'
+  return OnroadAlert(AlertSize.SMALL, text, alert_type=f'turn{side}/info')
+
+
 def turn_notice(car, model, previous: str) -> OnroadAlert:
   """AOL display hint only. Require a matching model turn and a single signal."""
   left, right = bool(getattr(car, 'leftBlinker', False)), bool(getattr(car, 'rightBlinker', False))
