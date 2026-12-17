@@ -10,6 +10,8 @@ from openpilot.starpilot.navigation.slowdown import DEFAULT_SLOWDOWN_PERCENT, va
 from openpilot.starpilot.lateral.signal_turn import SignalTurnEvidence
 
 SERVICE = 'starpilotNavigation'
+CONFIRM_SERVICE = 'starpilotLateralState'
+CONFIRM_AGE_NS = 150_000_000
 MAX_AGE_NS = 2_500_000_000
 NAVIGATION_BRAKE_MAGNITUDE = 1.0
 TARGET_MPH = {'uturn': 5., 'sharpLeft': 10., 'sharpRight': 10., 'left': 14., 'right': 14.}
@@ -110,6 +112,17 @@ def matching_turn_signal(sm, now_ns: int, *, supported: bool) -> bool:
   return bool(instruction.maneuverType == 'turn' and matching and within_turn_window(cs.vEgo, instruction.distanceMeters))
 
 
+def driver_confirmed_turn(sm, now_ns: int) -> bool:
+  """The driver signaled and pressed the turn button; see lateral/signaled_turn.py."""
+  try:
+    stamp, cs = sm.logMonoTime[CONFIRM_SERVICE], sm['carState']
+    direction = int(cs.rightBlinker) - int(cs.leftBlinker)
+    return bool(direction and sm.valid[CONFIRM_SERVICE] and sm.alive[CONFIRM_SERVICE] and 0 < stamp <= now_ns <= stamp + CONFIRM_AGE_NS and
+                sm[CONFIRM_SERVICE].signaledTurn * direction > 0)
+  except (KeyError, AttributeError, TypeError):
+    return False
+
+
 class TurnIntent:
   def __init__(self, params=None, cp=None):
     from openpilot.starpilot.lateral.auto_lane_change import steering_capable
@@ -131,12 +144,14 @@ class TurnIntent:
                                        maneuver_active=current_desire != log.Desire.none) if self.guidance is not None else False
     except (AttributeError, KeyError, TypeError):
       preferred = False
-    self.automatic_turn_enabled = bool(preferred and supported and self.steering_capable)
+    confirmed = driver_confirmed_turn(sm, now_ns)
+    self.automatic_turn_enabled = bool((preferred or confirmed) and supported and self.steering_capable)
     if not self.automatic_turn_enabled:
       self.key = None
       self.stop_hold = self.signal_stop_hold = self.signal_stop_completed = False
       return current_desire
-    nav = current_instruction(sm, now_ns)
+    # A press alone asks for the signaled turn. It does not turn on route guidance.
+    nav = current_instruction(sm, now_ns) if preferred else None
     key = (nav.sessionId, nav.startedMonoTime) if nav is not None else None
     if key != self.key:
       self.key, self.stop_hold = key, False

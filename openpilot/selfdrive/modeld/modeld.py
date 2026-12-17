@@ -539,8 +539,10 @@ def main(demo=False):
   road_context_services = ["slcState", "radarTracks"] if any(
     isinstance(running, ChronosModelState) and running.has_road_context for running in (model, small_model)
   ) else []
+  from openpilot.starpilot.lateral.signaled_turn import supported as signaled_turn_supported
+  turn_button_services = ["starpilotLateralState"] if signaled_turn_supported(CP) else []
   sm = SubMaster(["deviceState", "carState", "narrowRoadCameraState", "extrinsicsCalibration", "driverMonitoringState",
-                  "carControl", "controlsState", "lateralDelay", "starpilotNavigation", "longitudinalPlan", *road_context_services])
+                  "carControl", "controlsState", "lateralDelay", "starpilotNavigation", "longitudinalPlan", *road_context_services, *turn_button_services])
 
   publish_state = PublishState()
   params = Params()
