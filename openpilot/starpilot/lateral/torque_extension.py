@@ -32,6 +32,9 @@ def create_extension(parent, cp, mode, selected, *, turn_assist=False):
     policy = HKGVehicleTorquePolicy(parent, cp)
     return TorqueExtension(policy, parameter_factor=policy.FACTOR_MULT)
   if selected == 'generic':
+    from openpilot.starpilot.lateral.genesis_g90_policy import GenesisG90TorquePolicy, supported_cp as g90_supported_cp
+    if g90_supported_cp(cp):
+      return TorqueExtension(GenesisG90TorquePolicy(parent, cp))
     from openpilot.starpilot.lateral.generic_torque_policy import GenericTorquePolicy
     return TorqueExtension(GenericTorquePolicy(parent, cp))
   if selected == 'ioniq6':
