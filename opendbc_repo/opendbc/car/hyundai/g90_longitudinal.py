@@ -1,3 +1,4 @@
+from collections import deque
 import numpy as np
 
 from opendbc.car.structs import CarControl
@@ -13,6 +14,17 @@ RELEASE_SPEED = (0.0, 0.3, 0.6)
 RELEASE_ACCEL_STEP = (0.05, 0.07, 0.11)
 RELEASE_DECEL_STEP = (0.16, 0.18, 0.18)
 RELEASE_MAX_SPEED = 0.8
+# Behind a car below about 10 mph the G90 delivered only 55-80% of the braking asked for on logged
+# drives, and nothing fed the shortfall back. Ask for more until the car actually slows as planned.
+CATCH_UP_SPEED = (4.5, 5.5)  # m/s, fades out
+CATCH_UP_MIN_ASK = -0.3  # m/s^2. Only while the plan is really braking.
+CATCH_UP_RATE = 1.0  # extra m/s^2 per second for each m/s^2 missing
+CATCH_UP_DEADBAND = 0.1  # m/s^2
+CATCH_UP_DELAY = 50  # frames. Measured braking is compared with what was asked this long ago.
+CATCH_UP_MAX = 0.8  # m/s^2 extra at most
+CATCH_UP_RELEASE = 2.0  # m/s^2 per second
+CATCH_UP_FLOOR = -3.5
+DT = 0.01
 
 
 def stopping_decel_rate(cp):
@@ -40,11 +52,33 @@ class G90LongitudinalPolicy:
     self.actual_accel = 0.0
     self.release_active = False
     self.last_state = LongCtrlState.off
+    self.catch_up = 0.0
+    self.asked = deque(maxlen=CATCH_UP_DELAY)
 
-  def update(self, accel, speed, state, active):
+  def _catch_up(self, accel, speed, state, measured, lead):
+    fade = float(np.interp(speed, CATCH_UP_SPEED, (1.0, 0.0)))
+    self.asked.append(accel)
+    asked = self.asked[0]
+    if (state == LongCtrlState.pid and lead and fade > 0.0 and measured is not None and np.isfinite(measured) and
+        accel < CATCH_UP_MIN_ASK and len(self.asked) == CATCH_UP_DELAY and max(self.asked) < CATCH_UP_MIN_ASK):
+      missing = measured - asked
+      missing = max(abs(missing) - CATCH_UP_DEADBAND, 0.0) * np.sign(missing)
+      self.catch_up = float(np.clip(self.catch_up - CATCH_UP_RATE * missing * DT, -CATCH_UP_MAX, 0.0))
+    elif accel >= 0.0:
+      self.catch_up = 0.0  # Never brake into a launch. The stop hold below keeps its own limit.
+    else:
+      self.catch_up = min(self.catch_up + CATCH_UP_RELEASE * DT, 0.0)
+      fade = 1.0
+    return max(accel + self.catch_up * fade, CATCH_UP_FLOOR) if self.catch_up < 0.0 else accel
+
+  def update(self, accel, speed, state, active, measured=None, lead=False):
+    if active:
+      accel = self._catch_up(accel, speed, state, measured, lead)
     if not active:
       self.actual_accel = 0.0
       self.release_active = False
+      self.catch_up = 0.0
+      self.asked.clear()
     elif state == LongCtrlState.stopping and speed <= HOLD_SPEED[-1]:
       self.release_active = False
       target = min(0.0, max(accel, float(np.interp(speed, HOLD_SPEED, HOLD_ACCEL))))

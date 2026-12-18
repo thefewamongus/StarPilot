@@ -268,7 +268,9 @@ class CarController(CarControllerBase):
       accel = self.ioniq6_accel_request.accel
       stopping = self.ioniq6_accel_request.stopping
     if self.g90_longitudinal is not None:
-      accel = self.g90_longitudinal.update(accel, CS.out.vEgo, actuators.longControlState, self.CP.openpilotLongitudinalControl)
+      accel = self.g90_longitudinal.update(accel, CS.out.vEgo, actuators.longControlState, self.CP.openpilotLongitudinalControl,
+                                           measured=CS.out.aEgo, lead=bool(CC.longActive and hud_control.leadVisible and
+                                                                           not CC.cruiseControl.override))
     set_speed_in_units = hud_control.setSpeed * (CV.MS_TO_KPH if CS.is_metric else CV.MS_TO_MPH)
 
     can_sends = []
