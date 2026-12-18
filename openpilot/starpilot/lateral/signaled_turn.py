@@ -189,8 +189,10 @@ class SignaledTurn:
     """Distance to where the path starts turning to the signaled side, and how tight it gets."""
     if not _plan_positions_are_finite(model):
       return VIEW, 0.0
+    # Copy to plain lists: the model's capnp lists can be indexed but not sliced.
+    xs, ys = list(model.position.x), list(model.position.y)
     points = [(0.0, 0.0)]  # distance, heading
-    for x0, y0, x1, y1 in zip(model.position.x, model.position.y, model.position.x[1:], model.position.y[1:], strict=False):
+    for x0, y0, x1, y1 in zip(xs, ys, xs[1:], ys[1:], strict=False):
       step = math.hypot(x1 - x0, y1 - y0)
       if step > 0.05:
         points.append((points[-1][0] + step, math.atan2(y1 - y0, x1 - x0) * signal))
@@ -209,7 +211,7 @@ class SignaledTurn:
     """Curvature toward the signaled side that reaches the model's path, or zero."""
     if not _plan_positions_are_finite(model) or not len(model.position.x):
       return 0.0
-    if math.hypot(model.position.x[-1], model.position.y[-1]) < PATH_MIN_REACH:
+    if math.hypot(model.position.x[len(model.position.x) - 1], model.position.y[len(model.position.y) - 1]) < PATH_MIN_REACH:
       return 0.0
     near = min(max(LOOKAHEAD_SECONDS * v_ego, LOOKAHEAD_MIN), LOOKAHEAD_MAX)
     return min(max(_plan_dual_probe(model, near, near + PROBE_SPACING) * signal, 0.0) * PATH_SCALE[signal], MAX_REQUEST)

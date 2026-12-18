@@ -284,3 +284,26 @@ def test_status_is_steady_while_the_model_and_the_request_trade_places():
   assert set(states) == {2 * RIGHT}
   drive.step(rightBlinker=False)
   assert drive.turn.state == 0
+
+
+def real_model(model):
+  """The same path as a logged modelV2 reader, whose lists cannot be sliced."""
+  from openpilot.cereal import messaging
+  msg = messaging.new_message('modelV2')
+  msg.modelV2.position.x = list(model.position.x)
+  msg.modelV2.position.y = list(model.position.y)
+  return messaging.log_from_bytes(msg.to_bytes()).modelV2
+
+
+@pytest.mark.parametrize('direction', (LEFT, RIGHT))
+@pytest.mark.parametrize('mph', (3., 10.))
+def test_a_real_model_message_gives_the_same_request(direction, mph):
+  plain, real = Drive(direction, mph), Drive(direction, mph)
+  real.model = real_model(real.model)
+  with pytest.raises(TypeError):
+    real.model.position.x[1:]
+  for drive in (plain, real):
+    drive.step(press=True)
+  for _ in range(200):
+    assert real.step() == pytest.approx(plain.step())
+  assert real.turn.state == plain.turn.state != 0
