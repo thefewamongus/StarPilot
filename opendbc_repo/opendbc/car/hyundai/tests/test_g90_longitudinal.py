@@ -14,8 +14,8 @@ def params(car=CAR.GENESIS_G90, alpha=True, release=False):
 class TestG90Longitudinal(unittest.TestCase):
   def test_stop_hold_relaxes_braking_then_release_ramps(self):
     policy = G90LongitudinalPolicy()
-    self.assertAlmostEqual(policy.update(-2, 2, LongCtrlState.stopping, True), -1.4)
-    self.assertAlmostEqual(policy.update(-2, 0, LongCtrlState.stopping, True), -1.3)
+    self.assertAlmostEqual(policy.update(-2, 2, LongCtrlState.stopping, True), -1.55)
+    self.assertAlmostEqual(policy.update(-2, 0, LongCtrlState.stopping, True), -1.45)
     for _ in range(20):
       policy.update(-2, 0, LongCtrlState.stopping, True)
     self.assertAlmostEqual(policy.actual_accel, -0.1)
@@ -133,3 +133,27 @@ class TestG90BrakingCatchUp(unittest.TestCase):
       sent = policy.update(-1.0, 1.2, LongCtrlState.stopping, True, measured=-0.5, lead=True)
     self.assertGreaterEqual(sent, -1.0)
     self.assertEqual(policy.catch_up, 0.0)
+
+
+class TestG90SoftStop(unittest.TestCase):
+  def test_a_lagging_car_ends_the_stop_softly_in_the_same_distance(self):
+    old = (-0.10, -0.10, -0.12, -0.18, -0.30, -0.50, -0.75, -1.00, -1.40, -1.80)
+    import numpy as np
+    from opendbc.car.hyundai import g90_longitudinal as g
+
+    def stop(curve):
+      speed, distance, pending, last = 3.0, 0.0, [-1.85] * 50, None
+      while speed > 0.02:
+        pending.append(float(np.interp(speed, g.HOLD_SPEED, curve)))
+        accel = pending.pop(0)  # the car answers half a second late
+        speed = max(speed + accel * 0.01, 0.0)
+        distance += speed * 0.01
+        if speed < 0.13 and last is None:
+          last = accel
+      return distance, last
+
+    old_distance, old_end = stop(old)
+    distance, end = stop(g.HOLD_ACCEL)
+    self.assertLess(distance, old_distance + 0.05)
+    self.assertGreater(end, -0.2)
+    self.assertLess(old_end, -0.4)

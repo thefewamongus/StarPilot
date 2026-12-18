@@ -7,7 +7,9 @@ from opendbc.car.hyundai.values import CAR
 LongCtrlState = CarControl.Actuators.LongControlState
 
 HOLD_SPEED = (0.0, 0.03, 0.08, 0.16, 0.3, 0.5, 0.8, 1.2, 2.0, 3.0)
-HOLD_ACCEL = (-0.10, -0.10, -0.12, -0.18, -0.30, -0.50, -0.75, -1.00, -1.40, -1.80)
+# The car answers about half a second late, so the brake eases off early enough that the last
+# mph ends near -0.15 instead of -0.5. Brakes a little harder above 2.5 mph to stop in the same distance.
+HOLD_ACCEL = (-0.10, -0.10, -0.10, -0.12, -0.17, -0.28, -0.55, -1.05, -1.55, -1.85)
 RELAX_SPEED = (0.0, 0.08, 0.16, 0.3, 0.5, 0.8, 1.2, 2.0, 3.0)
 RELAX_STEP = (0.10, 0.10, 0.08, 0.06, 0.04, 0.035, 0.03, 0.022, 0.018)
 RELEASE_SPEED = (0.0, 0.3, 0.6)
