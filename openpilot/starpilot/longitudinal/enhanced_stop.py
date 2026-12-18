@@ -53,6 +53,10 @@ def vehicle_tune(fingerprint: str) -> StopTune:
     return StopTune(lead_veto_m=90.0, jerk_scale=0.8)
   if fingerprint == 'HYUNDAI_SANTA_FE_2022':
     return StopTune(reanchor_speed_tolerance=0.25, low_speed_hold_mps=2.5)
+  if fingerprint == 'GENESIS_G90':
+    # With the 6 m default the G90 began its stop routine that far before the model's stop point and
+    # came to rest 3-4 m short of empty stop lines on logged drives.
+    return StopTune(handoff_m=3.0)
   return StopTune()
 
 

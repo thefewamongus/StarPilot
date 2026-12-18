@@ -832,3 +832,23 @@ class VisionStopHandoffTests(unittest.TestCase):
     self.assertTrue(plan.should_stop and plan.manual_hold)
     self.assertLess(traveled, 6.37)
     self.assertGreater(peak, -2.5)
+
+
+class G90EmptyLightTests(unittest.TestCase):
+  def test_g90_rolls_closer_to_an_empty_light_before_its_stop_routine(self):
+    for distance in (4., 9., 13., 30.):
+      with self.subTest(distance=distance):
+        g90 = EnhancedStop().step(frame(0, speed_mps=8., horizon_m=distance), vehicle_tune('GENESIS_G90'))
+        stock = EnhancedStop().step(frame(0, speed_mps=8., horizon_m=distance), vehicle_tune('OTHER'))
+        assert g90.speed_ceiling_mps is not None
+        self.assertAlmostEqual(g90.speed_ceiling_mps, math.sqrt(1.3 * (distance - 3)))
+        if distance > 6:
+          assert stock.speed_ceiling_mps is not None
+          self.assertGreater(g90.speed_ceiling_mps, stock.speed_ceiling_mps)
+
+  def test_g90_still_yields_to_a_lead_and_keeps_the_other_tuning(self):
+    g90 = vehicle_tune('GENESIS_G90')
+    self.assertEqual(replace(g90, handoff_m=6.0), vehicle_tune('OTHER'))
+    plan = EnhancedStop().step(frame(0, speed_mps=8., horizon_m=13., lead_present=True, lead_distance_m=18.), g90)
+    self.assertIsNone(plan.speed_ceiling_mps)
+    self.assertFalse(plan.forcing)
